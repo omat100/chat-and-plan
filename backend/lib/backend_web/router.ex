@@ -9,6 +9,7 @@ defmodule BackendWeb.Router do
     pipe_through(:api)
 
     get("/hello", HelloController, :index)
+    post("/auth/register", AuthController, :register)
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
