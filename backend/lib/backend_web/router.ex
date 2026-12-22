@@ -11,6 +11,7 @@ defmodule BackendWeb.Router do
     get("/hello", HelloController, :index)
     post("/auth/register", AuthController, :register)
     post("/auth/login", AuthController, :login)
+    get("/auth/me", AuthController, :me)
     get("/chat/:id", AuthController, :chat_getter)
   end
 

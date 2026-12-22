@@ -1,7 +1,23 @@
 defmodule BackendWeb.AuthController do
   use BackendWeb, :controller
 
-  alias Backend.Accounts
+  alias Backend.def(me(conn, _params)) do
+    token =
+      conn
+      |> get_req_header("authorization")
+      |> List.first()
+      |> String.replace_prefix("Bearer ", "")
+
+    case Accounts.get_jwt_identity(token) do
+      {:ok, user_id} ->
+        json(conn, %{user_id: user_id})
+
+      {:error, _reason} ->
+        conn
+        |> put_status(:unauthorized)
+        |> json(%{error: "Invalid token"})
+    end
+  end
 
   def register(conn, params) do
     case Accounts.register_user(params) do
