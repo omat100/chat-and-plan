@@ -21,4 +21,16 @@ defmodule BackendWeb.AuthController do
         |> json(%{errors: inspect(changeset.errors)})
     end
   end
+
+  def login(conn, params) do
+    case Accounts.check_user(params) do
+      {:error, reason} ->
+        conn
+        |> put_status(:unauthorized)
+        |> json(%{error: reason})
+
+      {:ok, token, _claims} ->
+        json(conn, %{token: token})
+    end
+  end
 end

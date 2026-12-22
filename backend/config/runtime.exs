@@ -1,5 +1,15 @@
 import Config
 
+if config_env() in [:dev, :test] do
+  Dotenv.load!()
+end
+
+config :joken,
+  default_signer: [
+    signer_alg: "HS256",
+    key_octet: System.fetch_env!("JWT_SECRET")
+  ]
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration

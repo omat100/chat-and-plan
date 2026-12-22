@@ -26,3 +26,5 @@ erl_crash.dump
 backend-*.tar
 
 backend/config/dev.exs
+
+.env

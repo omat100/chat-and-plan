@@ -15,8 +15,17 @@ defmodule Backend.Accounts do
     |> Repo.insert()
   end
 
+  def generate_token(user) do
+    claims = %{
+      "sub" => user.user_id,
+      "username" => user.username
+    }
+
+    Joken.encode_and_sign(claims, :default_signer)
+  end
+
   def check_user(attrs) do
-    password_hash = Bcrypt.hash_pwd_salt(attrs["password"])
+    # password_hash = Bcrypt.hash_pwd_salt(attrs["password"])
     user = Repo.get_by(User, email: attrs["email"])
 
     case user do
@@ -26,7 +35,7 @@ defmodule Backend.Accounts do
 
       user ->
         if Bcrypt.verify_pass(attrs["password"], user.password_hash) do
-          {:ok, user}
+          generate_token(user)
         else
           {:error, "Invalid password"}
         end
