@@ -8,13 +8,13 @@ defmodule Backend.Chats.Message do
     field(:time, :utc_datetime)
 
     belongs_to(:conversation, Backend.Chats.Conversation,
-      foreign_key: :convo_id,
+      foreign_key: :conversation,
       references: :conversation_id,
       type: :binary_id
     )
 
     belongs_to(:sender_id, Backend.Accounts.User,
-      foreign_key: :user_id,
+      foreign_key: :sender_id,
       references: :user_id,
       type: :binary_id
     )
