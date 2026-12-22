@@ -14,4 +14,22 @@ defmodule Backend.Accounts do
     |> User.changeset(user_attrs)
     |> Repo.insert()
   end
+
+  def check_user(attrs) do
+    password_hash = Bcrypt.hash_pwd_salt(attrs["password"])
+    user = Repo.get_by(User, email: attrs["email"])
+
+    case user do
+      # hash_in_db = user.password
+      nil ->
+        {:error, "User not found"}
+
+      user ->
+        if Bcrypt.verify_pass(attrs["password"], user.password_hash) do
+          {:ok, user}
+        else
+          {:error, "Invalid password"}
+        end
+    end
+  end
 end
