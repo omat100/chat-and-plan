@@ -21,7 +21,8 @@ defmodule Backend.Accounts do
       "username" => user.username
     }
 
-    Joken.encode_and_sign(claims, :default_signer)
+    signer = Joken.Signer.create("HS256", System.fetch_env!("JWT_SECRET"))
+    Joken.encode_and_sign(claims, signer)
   end
 
   def check_user(attrs) do
@@ -39,6 +40,18 @@ defmodule Backend.Accounts do
         else
           {:error, "Invalid password"}
         end
+    end
+  end
+
+  def get_jwt_identity(token) do
+    signer = Joken.Signer.create("HS256", System.fetch_env!("JWT_SECRET"))
+
+    case Joken.verify(token, signer) do
+      {:ok, claims} ->
+        {:ok, claims["sub"]}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 end
