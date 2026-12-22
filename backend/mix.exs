@@ -54,7 +54,8 @@ defmodule Backend.MixProject do
       {:bandit, "~> 1.5"},
       {:bcrypt_elixir, "~> 3.0"},
       {:joken, "~> 2.6"},
-      {:dotenv, "~> 3.0"}
+      {:dotenv, "~> 3.0"},
+      {:cors_plug, "~> 3.0"}
     ]
   end
 
