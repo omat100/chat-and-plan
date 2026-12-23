@@ -118,4 +118,15 @@ defmodule Backend.ChatManager do
         end
     end
   end
+
+  def get_members(attrs) do
+    # this just gets members
+    # it doesnt check if either that user is a part of the
+    # convo or not
+    # will call check_init before this is called
+
+    chat = Repo.get(Conversation, attrs["convo_id"])
+    chat = Repo.preload(chat, :members)
+    {:ok, chat}
+  end
 end

@@ -68,4 +68,33 @@ defmodule BackendWeb.ChatController do
       {:ok, chat} -> json(conn, %{ok: "member added to #{chat.conversation_id}"})
     end
   end
+
+  def get_members(conn, params) do
+    token =
+      conn
+      |> get_req_header("authorization")
+      |> List.first()
+      |> String.replace_prefix("Bearer ", "")
+
+    case ChatManager.check_init(params["convo_id"], token) do
+      {:error, reason} ->
+        json(conn, %{error: reason})
+
+      {:ok, _user_id} ->
+        case ChatManager.get_members(params) do
+          {:ok, chat} ->
+            json(conn, %{
+              conversation_id: chat.conversation_id,
+              group_name: chat.group_name,
+              members:
+                Enum.map(chat.members, fn user ->
+                  %{
+                    user_id: user.user_id,
+                    username: user.username
+                  }
+                end)
+            })
+        end
+    end
+  end
 end
