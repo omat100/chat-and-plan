@@ -1,8 +1,7 @@
 defmodule BackendWeb.ChatController do
   use BackendWeb, :controller
 
-  alias Backend.Accounts
-  alias Backend.Chats
+  alias Backend.ChatManager
 
   def chat_getter(conn, params) do
     convo_id = params["convo_id"]
@@ -39,7 +38,7 @@ defmodule BackendWeb.ChatController do
       {:ok, user_id} ->
         message = params["message"]
         {:ok, _} = ChatManager.send_message(message, convo_id, user_id)
-        json(conn, %{ok, "Message sent successfully"})
+        json(conn, %{ok: "Message sent successfully"})
     end
   end
 
@@ -99,12 +98,17 @@ defmodule BackendWeb.ChatController do
   end
 
   def search_user(conn, params) do
-    case ChatManager.search_for_user(params["username"]) do
+    case ChatManager.search_users(params["username"]) do
       [] ->
         json(conn, %{error: "No such user found"})
 
-      user ->
-        json(conn, %{users: user})
+      users ->
+        users =
+          Enum.map(users, fn user ->
+            %{user_id: user.user_id, username: user.username, email: user.email}
+          end)
+
+        json(conn, %{users: users})
     end
   end
 
@@ -120,7 +124,8 @@ defmodule BackendWeb.ChatController do
         json(conn, %{error: reason})
 
       {:ok, _user_id} ->
-        ChatManager.search_messages(params["convo_id"], params["text"])
+        searches = ChatManager.search_messages(params["convo_id"], params["text"])
+        json(conn, %{search: searches})
     end
   end
 end
