@@ -1,7 +1,9 @@
 defmodule BackendWeb.AuthController do
   use BackendWeb, :controller
 
-  alias Backend.def(me(conn, _params)) do
+  alias Backend.Accounts
+
+  def me(conn, _params) do
     token =
       conn
       |> get_req_header("authorization")

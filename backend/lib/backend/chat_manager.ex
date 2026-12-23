@@ -17,4 +17,31 @@ defmodule Backend.ChatManager do
     }
     |> Repo.insert()
   end
+
+  def check_init(attrs, token) do
+    {:ok, user_id} = Accounts.get_jwt_identity(token)
+
+    case Repo.get(Conversation, attrs["convo_id"]) do
+      nil ->
+        {:error, "No Chat found"}
+
+      chat ->
+        chat = Repo.preload(chat, :members)
+
+        exists =
+          Enum.any?(chat.members, fn member ->
+            member.user_id == user_id
+          end)
+
+        if exists do
+          {:ok, chat}
+        else
+          {:error, "No such user in this convo"}
+        end
+    end
+
+    # if chat === nil do
+    #   {:error, "Chat not found"}
+    # end
+  end
 end
