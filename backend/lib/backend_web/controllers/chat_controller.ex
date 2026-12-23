@@ -18,7 +18,7 @@ defmodule BackendWeb.ChatController do
 
       {:ok, _} ->
         {:ok, messages} = ChatManager.read_message(convo_id)
-        json(conn, %{messages: messages})
+        json(conn, %{messages: Enum.map(messages, &serialize_message/1)})
     end
   end
 
@@ -125,7 +125,22 @@ defmodule BackendWeb.ChatController do
 
       {:ok, _user_id} ->
         searches = ChatManager.search_messages(params["convo_id"], params["text"])
-        json(conn, %{search: searches})
+        json(conn, %{search: Enum.map(searches, &serialize_message/1)})
     end
   end
+
+  defp serialize_message(message) do
+    %{
+      message_id: message.message_id,
+      message: message.message,
+      convo_id: message.convo_id,
+      sender_id: message.sender_id,
+      time: format_datetime(message.time),
+      inserted_at: format_datetime(message.inserted_at)
+    }
+  end
+
+  defp format_datetime(%DateTime{} = dt), do: DateTime.to_iso8601(dt)
+  defp format_datetime(%NaiveDateTime{} = dt), do: NaiveDateTime.to_iso8601(dt)
+  defp format_datetime(nil), do: nil
 end
