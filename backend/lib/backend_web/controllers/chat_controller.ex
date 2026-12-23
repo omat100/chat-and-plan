@@ -129,6 +129,23 @@ defmodule BackendWeb.ChatController do
     end
   end
 
+  def get_chats(conn, _params) do
+    # so this basically gets all the chat in which the user is involved
+    token =
+      conn
+      |> get_req_header("authorization")
+      |> List.first()
+      |> String.replace_prefix("Bearer ", "")
+
+    case ChatManager.get_chats_helper(token) do
+      {:error, reason} ->
+        json(conn, %{error: reason})
+
+      {:ok, chats} ->
+        json(conn, %{chats: Enum.map(chats, &serialize_chat/1)})
+    end
+  end
+
   defp serialize_message(message) do
     %{
       message_id: message.message_id,
@@ -143,4 +160,18 @@ defmodule BackendWeb.ChatController do
   defp format_datetime(%DateTime{} = dt), do: DateTime.to_iso8601(dt)
   defp format_datetime(%NaiveDateTime{} = dt), do: NaiveDateTime.to_iso8601(dt)
   defp format_datetime(nil), do: nil
+
+  defp serialize_chat(chat) do
+    %{
+      conversation_id: chat.conversation_id,
+      group_name: chat.group_name,
+      members:
+        Enum.map(chat.members, fn user ->
+          %{
+            user_id: user.user_id,
+            username: user.username
+          }
+        end)
+    }
+  end
 end

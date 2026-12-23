@@ -147,4 +147,23 @@ defmodule Backend.ChatManager do
       )
     )
   end
+
+  def get_chats_helper(token) do
+    case Accounts.get_jwt_identity(token) do
+      {:error, reason} ->
+        {:error, reason}
+
+      {:ok, user_id} ->
+        chats =
+          Repo.all(
+            from(c in Conversation,
+              join: u in assoc(c, :members),
+              where: u.user_id == ^user_id,
+              preload: [:members]
+            )
+          )
+
+        {:ok, chats}
+    end
+  end
 end
