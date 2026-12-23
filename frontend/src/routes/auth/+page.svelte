@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { api } from '../../lib/api';
 
 	type Mode = 'login' | 'register';
@@ -32,6 +33,7 @@
 				localStorage.setItem('token', data.token);
 				message = 'Logged in successfully.';
 				password = '';
+				await goto('/chat');
 			} else {
 				await api.post('/auth/register', {
 					username,
@@ -52,6 +54,7 @@
 </script>
 
 <div class="auth">
+	<p class="back"><a href="/">← Back to home</a></p>
 	<div class="tabs">
 		<button
 			type="button"
@@ -114,6 +117,20 @@
 		border: 1px solid #ccc;
 		border-radius: 8px;
 		font-family: sans-serif;
+	}
+
+	.back {
+		margin: 0 0 1rem;
+		font-size: 0.85rem;
+	}
+
+	.back a {
+		color: #555;
+		text-decoration: none;
+	}
+
+	.back a:hover {
+		text-decoration: underline;
 	}
 
 	.tabs {
