@@ -24,7 +24,7 @@ defmodule Backend.ChatManager do
   def check_init(convo_id, token) do
     case Accounts.get_jwt_identity(token) do
       {:error, reason} ->
-        {:error, reason()}
+        {:error, reason}
 
       {:ok, user_id} ->
         case Repo.get(Conversation, convo_id) do
@@ -52,10 +52,10 @@ defmodule Backend.ChatManager do
     # end
   end
 
-  def read_message(attrs) do
+  def read_message(convo_id) do
     ## this as well doesnt check if the user
     # belongs in a particular convo or not
-    convo_id = attrs["convo_id"]
+    # convo_id = attrs["convo_id"]
 
     messages =
       Repo.all(

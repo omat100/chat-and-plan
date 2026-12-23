@@ -4,8 +4,8 @@ defmodule BackendWeb.ChatController do
   alias Backend.Accounts
   alias Backend.Chats
 
-  def chat_getter(conn, _params) do
-    convo_id = conn.query_params["convo_id"]
+  def chat_getter(conn, params) do
+    convo_id = params["convo_id"]
 
     token =
       conn
@@ -24,7 +24,7 @@ defmodule BackendWeb.ChatController do
   end
 
   def message_sender(conn, params) do
-    convo_id = conn.query_params["convo_id"]
+    convo_id = params["convo_id"]
 
     token =
       conn
@@ -53,6 +53,19 @@ defmodule BackendWeb.ChatController do
     case ChatManager.create_chat(params, token) do
       {:error, reason} -> json(conn, %{error: reason})
       {:ok, chat} -> json(conn, %{ok: chat.conversation_id})
+    end
+  end
+
+  def add_member(conn, params) do
+    token =
+      conn
+      |> get_req_header("authorization")
+      |> List.first()
+      |> String.replace_prefix("Bearer ", "")
+
+    case ChatManager.add_user(params, token) do
+      {:error, reason} -> json(conn, %{error: reason})
+      {:ok, chat} -> json(conn, %{ok: "member added to #{chat.conversation_id}"})
     end
   end
 end
