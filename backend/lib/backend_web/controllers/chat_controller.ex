@@ -3,4 +3,23 @@ defmodule BackendWeb.ChatController do
 
   alias Backend.Accounts
   alias Backend.Chats
+
+  def chat_getter(conn, _params) do
+    convo_id = conn.query_params["convo_id"]
+
+    token =
+      conn
+      |> get_req_header("authorization")
+      |> List.first()
+      |> String.replace_prefix("Bearer ", "")
+
+    case ChatManager.check_init(convo_id, token) do
+      {:error, reason} ->
+        json(conn, %{error: reason})
+
+      {:ok, _} ->
+        {:ok, messages} = ChatManager.read_message(convo_id)
+        json(conn, %{messages: messages})
+    end
+  end
 end
