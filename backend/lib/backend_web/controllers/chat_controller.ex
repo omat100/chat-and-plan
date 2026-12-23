@@ -22,4 +22,24 @@ defmodule BackendWeb.ChatController do
         json(conn, %{messages: messages})
     end
   end
+
+  def message_sender(conn, params) do
+    convo_id = conn.query_params["convo_id"]
+
+    token =
+      conn
+      |> get_req_header("authorization")
+      |> List.first()
+      |> String.replace_prefix("Bearer ", "")
+
+    case ChatManager.check_init(convo_id, token) do
+      {:error, reason} ->
+        json(conn, %{error: reason})
+
+      {:ok, user_id} ->
+        message = params["message"]
+        {:ok, _} = ChatManager.send_message(message, convo_id, token, user_id)
+        json(conn, %{ok, "Message sent successfully"})
+    end
+  end
 end

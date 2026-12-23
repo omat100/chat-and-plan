@@ -5,39 +5,45 @@ defmodule Backend.ChatManager do
   alias Backend.Accounts
   import Ecto.Query
 
-  def send_message(attrs, token) do
+  def send_message(message, convo_id, user_id) do
     # This will only send function this wont check if
     # a particular user belongs to the chat or not
-    {:ok, user_id} = Accounts.get_jwt_identity(token)
+    # {:ok, user_id} = Accounts.get_jwt_identity(token)
 
     %Message{
-      message: attrs["message"],
-      convo_id: attrs["convo_id"],
+      message: message,
+      convo_id: convo_id,
       sender_id: user_id,
       time: DateTime.utc_now() |> DateTime.truncate(:second)
     }
     |> Repo.insert()
+
+    # {:ok, message}
   end
 
-  def check_init(attrs, token) do
-    {:ok, user_id} = Accounts.get_jwt_identity(token)
+  def check_init(convo_id, token) do
+    case Accounts.get_jwt_identity(token) do
+      {:error, reason} ->
+        {:error, reason()}
 
-    case Repo.get(Conversation, attrs["convo_id"]) do
-      nil ->
-        {:error, "No Chat found"}
+      {:ok, user_id} ->
+        case Repo.get(Conversation, convo_id) do
+          nil ->
+            {:error, "No Chat found"}
 
-      chat ->
-        chat = Repo.preload(chat, :members)
+          chat ->
+            chat = Repo.preload(chat, :members)
 
-        exists =
-          Enum.any?(chat.members, fn member ->
-            member.user_id == user_id
-          end)
+            exists =
+              Enum.any?(chat.members, fn member ->
+                member.user_id == user_id
+              end)
 
-        if exists do
-          {:ok, chat}
-        else
-          {:error, "No such user in this convo"}
+            if exists do
+              {:ok, user_id}
+            else
+              {:error, "No such user in this convo"}
+            end
         end
     end
 
