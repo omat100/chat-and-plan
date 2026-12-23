@@ -4,6 +4,7 @@
 	import { api } from '../../lib/api';
 
 	type Member = { user_id: string; username: string };
+	type ChatSummary = { conversation_id: string; group_name: string | null; members: Member[] };
 	type UserResult = { user_id: string; username: string; email: string };
 	type Message = {
 		message_id: string;
@@ -21,7 +22,9 @@
 	let authNotice = $state('');
 
 	let convoId = $state('');
-	let convoInput = $state('');
+	let chats = $state<ChatSummary[]>([]);
+	let chatsLoading = $state(false);
+	let chatsError = $state('');
 	let groupName = $state('');
 	let members = $state<Member[]>([]);
 	let messages = $state<Message[]>([]);
@@ -73,6 +76,10 @@
 		return members.some((member) => member.user_id === userId);
 	}
 
+	function chatMembers(chat: ChatSummary): string {
+		return chat.members.map((member) => member.username).join(', ');
+	}
+
 	function formatTime(value: string | null | undefined): string {
 		if (!value) return '';
 		const date = new Date(value);
@@ -103,6 +110,23 @@
 		if (id) url.searchParams.set('convo_id', id);
 		else url.searchParams.delete('convo_id');
 		window.history.replaceState(null, '', url);
+	}
+
+	async function loadChats() {
+		chatsLoading = true;
+		chatsError = '';
+		try {
+			const data = assertOk(await api.get<{ chats?: ChatSummary[] } & ApiError>('/chat/all'));
+			chats = data.chats ?? [];
+		} catch (err) {
+			chatsError = errorMessage(err);
+		} finally {
+			chatsLoading = false;
+		}
+	}
+
+	function openChat(id: string) {
+		if (id !== convoId && !loadingChat) void openConversation(id);
 	}
 
 	async function refreshMessages() {
@@ -155,10 +179,7 @@
 
 	async function openConversation(rawId: string) {
 		const id = rawId.trim();
-		if (!id) {
-			convoError = 'Enter a conversation ID.';
-			return;
-		}
+		if (!id) return;
 
 		convoError = '';
 		actionError = '';
@@ -177,7 +198,6 @@
 
 			stopPolling();
 			convoId = id;
-			convoInput = id;
 			groupName = info.group_name ?? '';
 			members = info.members ?? [];
 			messageSearchResults = null;
@@ -198,11 +218,6 @@
 		} finally {
 			loadingChat = false;
 		}
-	}
-
-	async function handleOpen(event: SubmitEvent) {
-		event.preventDefault();
-		await openConversation(convoInput);
 	}
 
 	async function handleCreate(event: SubmitEvent) {
@@ -227,8 +242,8 @@
 
 			const id = data.ok;
 			newGroupName = '';
-			convoInput = id;
 			await openConversation(id);
+			void loadChats();
 			if (convoId === id) notice = 'Conversation created.';
 		} catch (err) {
 			actionError = errorMessage(err);
@@ -303,6 +318,7 @@
 			);
 			if (!data.ok) throw new Error('Server did not confirm the member.');
 			await loadMembers(convoId);
+			void loadChats();
 			notice = `Added ${username}.`;
 		} catch (err) {
 			actionError = errorMessage(err);
@@ -355,6 +371,7 @@
 		notice = '';
 		lastMessageId = null;
 		syncUrl(null);
+		void loadChats();
 	}
 
 	function logout() {
@@ -375,11 +392,11 @@
 			if (!data.user_id) throw new Error('Server did not return a user ID.');
 			me = data.user_id;
 			authChecked = true;
+			void loadChats();
 
 			const params = new URLSearchParams(window.location.search);
 			const initial = params.get('convo_id');
 			if (initial) {
-				convoInput = initial;
 				await openConversation(initial);
 			}
 		} catch (err) {
@@ -439,23 +456,60 @@
 
 		{#if !convoId}
 			<div class="setup">
-				<form class="card" onsubmit={handleOpen}>
-					<h2>Open conversation</h2>
-					<p class="muted small">Enter a conversation ID from the backend.</p>
-					<label>
-						Conversation ID
-						<input
-							type="text"
-							bind:value={convoInput}
-							placeholder="e.g. uuid from create or shared link"
-							required
-							disabled={loadingChat}
-						/>
-					</label>
-					<button type="submit" class="btn primary" disabled={loadingChat}>
-						{loadingChat ? 'Opening…' : 'Open conversation'}
-					</button>
-				</form>
+				<section class="card chats-card">
+					<div class="section-head">
+						<div>
+							<h2>Your conversations</h2>
+							<p class="muted small">Conversations you are a member of.</p>
+						</div>
+						<button
+							type="button"
+							class="btn ghost small-btn"
+							onclick={() => void loadChats()}
+							disabled={chatsLoading}
+						>
+							{chatsLoading ? 'Loading…' : 'Refresh'}
+						</button>
+					</div>
+
+					{#if chatsError}
+						<p class="error">{chatsError}</p>
+						<button
+							type="button"
+							class="btn ghost small-btn"
+							onclick={() => void loadChats()}
+							disabled={chatsLoading}
+						>
+							Retry
+						</button>
+					{:else if chatsLoading && chats.length === 0}
+						<p class="muted small">Loading conversations…</p>
+					{:else if chats.length === 0}
+						<p class="muted small">No conversations yet — create one below.</p>
+					{:else}
+						<ul class="chat-list">
+							{#each chats as chat (chat.conversation_id)}
+								<li>
+									<button
+										type="button"
+										class="chat-item"
+										onclick={() => openChat(chat.conversation_id)}
+										disabled={loadingChat}
+									>
+										<span class="chat-name">{chat.group_name || 'Unnamed group'}</span>
+										<span class="muted small chat-meta">
+											{chat.members.length}
+											{chat.members.length === 1 ? 'member' : 'members'}
+											{#if chat.members.length > 0}
+												· {chatMembers(chat)}
+											{/if}
+										</span>
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
 
 				<form class="card" onsubmit={handleCreate}>
 					<h2>Create conversation</h2>
@@ -485,7 +539,7 @@
 								<p class="muted small id-line">{convoId}</p>
 							</div>
 							<button type="button" class="btn ghost small-btn" onclick={leaveConversation}>
-								Change
+								All chats
 							</button>
 						</div>
 
@@ -501,6 +555,47 @@
 										{#if member.user_id === me}
 											<span class="tag">You</span>
 										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</section>
+
+					<section class="card">
+						<div class="section-head">
+							<h3>Your conversations</h3>
+							<button
+								type="button"
+								class="link-btn"
+								onclick={() => void loadChats()}
+								disabled={chatsLoading}
+							>
+								{chatsLoading ? '…' : 'Refresh'}
+							</button>
+						</div>
+
+						{#if chatsError}
+							<p class="error small">{chatsError}</p>
+						{:else if chatsLoading && chats.length === 0}
+							<p class="muted small">Loading…</p>
+						{:else if chats.length === 0}
+							<p class="muted small">No conversations found.</p>
+						{:else}
+							<ul class="chat-list compact">
+								{#each chats as chat (chat.conversation_id)}
+									<li>
+										<button
+											type="button"
+											class={chat.conversation_id === convoId ? 'chat-item active' : 'chat-item'}
+											onclick={() => openChat(chat.conversation_id)}
+											disabled={loadingChat}
+										>
+											<span class="chat-name">{chat.group_name || 'Unnamed group'}</span>
+											<span class="muted small chat-meta">
+												{chat.members.length}
+												{chat.members.length === 1 ? 'member' : 'members'}
+											</span>
+										</button>
 									</li>
 								{/each}
 							</ul>
@@ -739,11 +834,94 @@
 	}
 
 	.setup {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+		display: flex;
+		flex-direction: column;
 		gap: 1rem;
-		max-width: 860px;
+		max-width: 760px;
 		margin: 2rem auto 0;
+	}
+
+	.chats-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	.section-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 0.75rem;
+		margin-bottom: 0.75rem;
+	}
+
+	.section-head h3 {
+		margin-bottom: 0;
+	}
+
+	.chat-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.chat-list.compact {
+		max-height: 260px;
+		overflow-y: auto;
+		gap: 0.35rem;
+	}
+
+	.chat-item {
+		width: 100%;
+		text-align: left;
+		border: 1px solid #e1e5f0;
+		border-radius: 10px;
+		background: #fff;
+		padding: 0.6rem 0.7rem;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		transition:
+			border-color 0.15s,
+			background 0.15s;
+	}
+
+	.chat-item:hover:not(:disabled) {
+		border-color: #b9c2f3;
+		background: #f7f8ff;
+	}
+
+	.chat-item.active {
+		border-color: #4f5fe7;
+		background: #eef1ff;
+	}
+
+	.chat-item:disabled {
+		opacity: 0.6;
+		cursor: default;
+	}
+
+	.chat-name {
+		font-weight: 700;
+		font-size: 0.9rem;
+		overflow-wrap: anywhere;
+	}
+
+	.chat-meta {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.chat-list.compact .chat-meta {
+		display: block;
+		font-size: 0.75rem;
 	}
 
 	form label {
@@ -845,6 +1023,11 @@
 		font: inherit;
 		font-size: 0.8rem;
 		cursor: pointer;
+	}
+
+	.link-btn:disabled {
+		opacity: 0.55;
+		cursor: default;
 	}
 
 	.banner {

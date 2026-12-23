@@ -15,6 +15,7 @@ defmodule BackendWeb.Router do
 
     post("/chat/:convo_id/add", ChatController, :add_member)
     post("/chat/create", ChatController, :create_chat)
+    get("/chat/all", ChatController, :get_chats)
     get("/chat/:convo_id", ChatController, :chat_getter)
     post("/chat/:convo_id", ChatController, :message_sender)
 
@@ -22,7 +23,6 @@ defmodule BackendWeb.Router do
     get("/chat/search/:username", ChatController, :search_user)
     get("/chat/:convo_id/members", ChatController, :get_members)
     get("/chat/:convo_id/search/:text", ChatController, :search_by_text)
-    get("/chat/all", ChatController, :get_chats)
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
