@@ -46,6 +46,8 @@
 	let threadEl = $state<HTMLDivElement | null>(null);
 	let pollTimer: ReturnType<typeof setInterval> | null = null;
 	let lastMessageId: string | null = null;
+	let refreshing = false;
+	let refreshAgain = false;
 
 	let orderedMessages = $derived([...messages].reverse());
 	let namesById = $derived(new Map(members.map((member) => [member.user_id, member.username])));
@@ -92,8 +94,8 @@
 	function startPolling() {
 		stopPolling();
 		pollTimer = setInterval(() => {
-			void refreshMessages();
-		}, 3000);
+			if (!document.hidden) void refreshMessages();
+		}, 1000);
 	}
 
 	function syncUrl(id: string | null) {
@@ -106,6 +108,11 @@
 	async function refreshMessages() {
 		const id = convoId;
 		if (!id) return;
+		if (refreshing) {
+			refreshAgain = true;
+			return;
+		}
+		refreshing = true;
 
 		try {
 			const data = assertOk(
@@ -127,6 +134,12 @@
 			}
 		} catch (err) {
 			if (id === convoId) convoError = errorMessage(err);
+		} finally {
+			refreshing = false;
+			if (refreshAgain) {
+				refreshAgain = false;
+				void refreshMessages();
+			}
 		}
 	}
 

@@ -27,23 +27,23 @@ defmodule Backend.ChatManager do
         {:error, reason}
 
       {:ok, user_id} ->
-        case Repo.get(Conversation, convo_id) do
-          nil ->
+        chat_exists? =
+          Repo.exists?(from(c in Conversation, where: c.conversation_id == ^convo_id))
+
+        cond do
+          not chat_exists? ->
             {:error, "No Chat found"}
 
-          chat ->
-            chat = Repo.preload(chat, :members)
+          Repo.exists?(
+            from(c in Conversation,
+              join: m in assoc(c, :members),
+              where: c.conversation_id == ^convo_id and m.user_id == ^user_id
+            )
+          ) ->
+            {:ok, user_id}
 
-            exists =
-              Enum.any?(chat.members, fn member ->
-                member.user_id == user_id
-              end)
-
-            if exists do
-              {:ok, user_id}
-            else
-              {:error, "No such user in this convo"}
-            end
+          true ->
+            {:error, "No such user in this convo"}
         end
     end
 
