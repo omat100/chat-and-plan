@@ -49,5 +49,10 @@ defmodule BackendWeb.ChatController do
       |> get_req_header("authorization")
       |> List.first()
       |> String.replace_prefix("Bearer ", "")
+
+    case ChatManager.create_chat(params, token) do
+      {:error, reason} -> json(conn, %{error: reason})
+      {:ok, chat} -> json(conn, %{ok: chat.conversation_id})
+    end
   end
 end
