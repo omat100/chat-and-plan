@@ -67,4 +67,55 @@ defmodule Backend.ChatManager do
 
     {:ok, messages}
   end
+
+  def create_chat(attrs, token) do
+    case Accounts.get_jwt_identity(token) do
+      {:error, reason} ->
+        {:error, reason}
+
+      {:ok, user_id} ->
+        user = Repo.get(Backend.Accounts.User, user_id)
+
+        %Conversation{
+          group_name: attrs["group_name"]
+        }
+        |> Ecto.Changeset.change()
+        |> Ecto.Changeset.put_assoc(:members, [user])
+        |> Repo.insert()
+    end
+  end
+
+  def add_user(attrs, token) do
+    # check if the user exists in the convo
+    case check_init(attrs["convo_id"], token) do
+      {:error, reason} ->
+        {:error, reason}
+
+      {:ok, _user_id} ->
+        to_add = attrs["username_to_add"]
+        ### check if the user already exists
+        chat = Repo.get(Conversation, attrs["convo_id"])
+        chat = Repo.preload(chat, :members)
+
+        exists =
+          Enum.any?(chat.members, fn member ->
+            member.username == to_add
+          end)
+
+        if exists do
+          {:error, "The user already exists"}
+        else
+          case Repo.get_by(Backend.Accounts.User, username: to_add) do
+            nil ->
+              {:error, "No such user found"}
+
+            user ->
+              chat
+              |> Ecto.Changeset.change()
+              |> Ecto.Changeset.put_assoc(:members, chat.members ++ [user])
+              |> Repo.update()
+          end
+        end
+    end
+  end
 end

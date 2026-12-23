@@ -42,4 +42,12 @@ defmodule BackendWeb.ChatController do
         json(conn, %{ok, "Message sent successfully"})
     end
   end
+
+  def create_chat(conn, params) do
+    token =
+      conn
+      |> get_req_header("authorization")
+      |> List.first()
+      |> String.replace_prefix("Bearer ", "")
+  end
 end
