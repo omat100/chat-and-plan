@@ -97,4 +97,14 @@ defmodule BackendWeb.ChatController do
         end
     end
   end
+
+  def search_user(conn, params) do
+    case ChatManager.search_for_user(params["username"]) do
+      [] ->
+        json(conn, %{error: "No such user found"})
+
+      user ->
+        json(conn, %{ok: user})
+    end
+  end
 end

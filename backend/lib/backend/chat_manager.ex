@@ -129,4 +129,12 @@ defmodule Backend.ChatManager do
     chat = Repo.preload(chat, :members)
     {:ok, chat}
   end
+
+  def search_users(username) do
+    Repo.all(
+      from(u in Backend.Accounts.User,
+        where: ilike(u.username, ^"%#{username}%")
+      )
+    )
+  end
 end
