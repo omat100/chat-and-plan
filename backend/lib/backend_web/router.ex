@@ -20,7 +20,8 @@ defmodule BackendWeb.Router do
 
     # all ui helpers
     get("/chat/:convo_id/members", ChatController, :get_members)
-    get("/chat/:convo_id/add/:username", ChatController, :search_user)
+    get("/chat/search/:username", ChatController, :search_user)
+    get("/chat/:convo_id/search/:text", ChatController, :search_by_text)
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development

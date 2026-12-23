@@ -107,4 +107,20 @@ defmodule BackendWeb.ChatController do
         json(conn, %{users: user})
     end
   end
+
+  def search_by_text(conn, params) do
+    token =
+      conn
+      |> get_req_header("authorization")
+      |> List.first()
+      |> String.replace_prefix("Bearer ", "")
+
+    case ChatManager.check_init(params["convo_id"], token) do
+      {:error, reason} ->
+        json(conn, %{error: reason})
+
+      {:ok, _user_id} ->
+        ChatManager.search_messages(params["convo_id"], params["text"])
+    end
+  end
 end

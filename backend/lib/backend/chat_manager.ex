@@ -137,4 +137,14 @@ defmodule Backend.ChatManager do
       )
     )
   end
+
+  def search_messages(convo_id, search_text) do
+    Repo.all(
+      from(m in Message,
+        where: m.convo_id == ^convo_id,
+        where: ilike(m.message, ^"%#{search_text}%"),
+        order_by: [desc: m.inserted_at]
+      )
+    )
+  end
 end
