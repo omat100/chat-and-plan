@@ -104,7 +104,7 @@ defmodule BackendWeb.ChatController do
         json(conn, %{error: "No such user found"})
 
       user ->
-        json(conn, %{ok: user})
+        json(conn, %{users: user})
     end
   end
 end
