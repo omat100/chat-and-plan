@@ -38,7 +38,7 @@ defmodule BackendWeb.ChatController do
 
       {:ok, user_id} ->
         message = params["message"]
-        {:ok, _} = ChatManager.send_message(message, convo_id, token, user_id)
+        {:ok, _} = ChatManager.send_message(message, convo_id, user_id)
         json(conn, %{ok, "Message sent successfully"})
     end
   end

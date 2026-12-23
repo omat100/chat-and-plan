@@ -12,8 +12,8 @@ defmodule BackendWeb.Router do
     post("/auth/register", AuthController, :register)
     post("/auth/login", AuthController, :login)
     get("/auth/me", AuthController, :me)
-    get("/chat/:id", ChatController, :chat_getter)
-    post("/chat/:id", ChatController, :message_sender)
+    get("/chat/:convo_id", ChatController, :chat_getter)
+    post("/chat/:convo_id", ChatController, :message_sender)
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
