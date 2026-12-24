@@ -7,8 +7,15 @@ defmodule BackendWeb.UserSocket do
 
   @impl true
   def connect(%{"token" => token}, socket, _connect_info) do
-    case Accounts.get_jwt_identity(token) do
-      {:ok, user_id} -> {:ok, assign(socket, :user_id, user_id)}
+    with {:ok, user_id} <- Accounts.get_jwt_identity(token),
+         {:ok, username} <- Accounts.get_user(user_id) do
+      socket =
+        socket
+        |> assign(:user_id, user_id)
+        |> assign(:username, username)
+
+      {:ok, socket}
+    else
       {:error, _reason} -> :error
     end
   end

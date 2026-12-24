@@ -54,4 +54,11 @@ defmodule Backend.Accounts do
         {:error, reason}
     end
   end
+
+  def get_user(user_id) do
+    case Repo.get(Backend.Accounts.User, user_id) do
+      nil -> {:error, "User not found"}
+      user -> {:ok, user.username}
+    end
+  end
 end

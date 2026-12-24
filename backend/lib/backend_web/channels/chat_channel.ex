@@ -33,6 +33,16 @@ defmodule BackendWeb.ChatChannel do
     end
   end
 
+  def handle_in("typing", %{"is_typing" => is_typing}, socket) do
+    broadcast_from!(socket, "user_typing", %{
+      user_id: socket.assigns.user_id,
+      username: socket.assigns.username,
+      is_typing: is_typing
+    })
+
+    {:noreply, socket}
+  end
+
   def handle_in("new_message", _payload, socket) do
     {:reply, {:error, %{reason: "Invalid message"}}, socket}
   end
