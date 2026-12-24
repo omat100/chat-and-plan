@@ -7,7 +7,13 @@ defmodule BackendWeb.ChatChannel do
   @impl true
   def join("chat:" <> conversation_id, _params, socket) do
     # socket.assigns[:conversation_id] = "abc123"
-    {:ok, assign(socket, :conversation_id, conversation_id)}
+    case ChatManager.check_membership(conversation_id, socket.assigns.user_id) do
+      {:error, reason} ->
+        {:error, reason}
+
+      {:ok, _user_id} ->
+        {:ok, assign(socket, :conversation_id, conversation_id)}
+    end
   end
 
   @impl true
