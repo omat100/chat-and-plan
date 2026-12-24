@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { Socket, type Channel } from 'phoenix';
 	import { api } from '../../lib/api';
+	import Whiteboard from '../../lib/whiteboard/Whiteboard.svelte';
 
 	type Member = { user_id: string; username: string };
 	type ChatSummary = { conversation_id: string; group_name: string | null; members: Member[] };
@@ -53,12 +54,26 @@
 	let refreshing = false;
 	let refreshAgain = false;
 
-	let socket: Socket | null = null;
+	let socket = $state.raw<Socket | null>(null);
 	let channel: Channel | null = null;
 	let joinedConvoId: string | null = null;
 	let socketStatus = $state<'connecting' | 'live' | 'offline'>('connecting');
 	let channelJoined = $state(false);
+	let boardOpen = $state(false);
 
+	let typingUsers = $state<Record<string, string>>({});
+	const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	let localTypingTimer: ReturnType<typeof setTimeout> | null = null;
+	let localTypingSentAt = 0;
+	let localTypingActive = false;
+
+	let typingLabel = $derived.by(() => {
+		const names = Object.values(typingUsers);
+		if (names.length === 0) return '';
+		if (names.length === 1) return `${names[0]} is typing…`;
+		if (names.length === 2) return `${names[0]} and ${names[1]} are typing…`;
+		return 'Several people are typing…';
+	});
 	let realtimeLabel = $derived(
 		!socket || socketStatus === 'offline'
 			? 'offline — polling fallback'
@@ -130,7 +145,84 @@
 		if (convoId && pollTimer === null) startPolling();
 	}
 
+	function removeTypingUser(userId: string) {
+		const timer = typingTimers.get(userId);
+		if (timer !== undefined) {
+			clearTimeout(timer);
+			typingTimers.delete(userId);
+		}
+		if (userId in typingUsers) {
+			const next = { ...typingUsers };
+			delete next[userId];
+			typingUsers = next;
+		}
+	}
+
+	function clearTypingUsers() {
+		for (const timer of typingTimers.values()) clearTimeout(timer);
+		typingTimers.clear();
+		typingUsers = {};
+	}
+
+	function setTypingUser(userId: string, username: string, isTyping: boolean) {
+		removeTypingUser(userId);
+		if (!isTyping) return;
+		typingUsers = { ...typingUsers, [userId]: username };
+		typingTimers.set(
+			userId,
+			setTimeout(() => removeTypingUser(userId), 4000)
+		);
+	}
+
+	function pushTyping(isTyping: boolean): boolean {
+		const activeChannel = channel;
+		if (!activeChannel || !channelJoined || !socket?.isConnected()) return false;
+		activeChannel.push('typing', { is_typing: isTyping }, 1000);
+		return true;
+	}
+
+	function stopLocalTyping(notify = true) {
+		if (localTypingTimer !== null) {
+			clearTimeout(localTypingTimer);
+			localTypingTimer = null;
+		}
+		if (localTypingActive) {
+			localTypingActive = false;
+			if (notify) pushTyping(false);
+		}
+	}
+
+	function handleTypingInput(event: Event) {
+		const value =
+			(event.currentTarget as HTMLInputElement | null)?.value ?? messageText;
+		if (!value.trim()) {
+			stopLocalTyping();
+			return;
+		}
+
+		const now = Date.now();
+		if (!localTypingActive || now - localTypingSentAt > 1500) {
+			if (pushTyping(true)) {
+				localTypingActive = true;
+				localTypingSentAt = now;
+			}
+		}
+
+		if (localTypingActive) {
+			if (localTypingTimer !== null) clearTimeout(localTypingTimer);
+			localTypingTimer = setTimeout(() => {
+				localTypingTimer = null;
+				if (localTypingActive) {
+					localTypingActive = false;
+					pushTyping(false);
+				}
+			}, 1500);
+		}
+	}
+
 	function closeChannel() {
+		stopLocalTyping();
+		clearTypingUsers();
 		const activeChannel = channel;
 		channel = null;
 		joinedConvoId = null;
@@ -160,8 +252,24 @@
 		joinedConvoId = id;
 
 		nextChannel.on('message_received', (payload: Message) => {
-			if (convoId === id) addMessage(payload);
+			if (convoId === id) {
+				removeTypingUser(payload.sender_id);
+				addMessage(payload);
+			}
 		});
+
+		nextChannel.on(
+			'user_typing',
+			(payload: { user_id?: string; username?: string; is_typing?: boolean }) => {
+				if (convoId !== id || !payload?.user_id || payload.user_id === me) return;
+				if (typeof payload.is_typing !== 'boolean') return;
+				setTypingUser(
+					payload.user_id,
+					payload.username || senderName(payload.user_id),
+					payload.is_typing
+				);
+			}
+		);
 
 		nextChannel
 			.join()
@@ -209,12 +317,16 @@
 			if (socket !== nextSocket) return;
 			socketStatus = 'offline';
 			channelJoined = false;
+			stopLocalTyping(false);
+			clearTypingUsers();
 			resumePolling();
 		});
 		nextSocket.onError(() => {
 			if (socket !== nextSocket) return;
 			socketStatus = 'offline';
 			channelJoined = false;
+			stopLocalTyping(false);
+			clearTypingUsers();
 			resumePolling();
 		});
 		nextSocket.connect();
@@ -378,6 +490,7 @@
 		sending = true;
 		actionError = '';
 		notice = '';
+		stopLocalTyping();
 
 		try {
 			const activeChannel = channel;
@@ -570,7 +683,7 @@
 		</div>
 	</div>
 {:else}
-	<div class="screen">
+	<div class={['screen', { wide: boardOpen && convoId }]}>
 		<header class="topbar">
 			<div>
 				<h1>Chat</h1>
@@ -670,7 +783,7 @@
 				</form>
 			</div>
 		{:else}
-			<div class="layout">
+			<div class={['layout', { 'with-board': boardOpen }]}>
 				<aside class="sidebar">
 					<section class="card room">
 						<div class="room-head">
@@ -832,7 +945,25 @@
 					</section>
 				</aside>
 
+				{#if boardOpen && socket}
+					<div class="board-slot">
+						{#key convoId}
+							<Whiteboard {socket} {convoId} {me} />
+						{/key}
+					</div>
+				{/if}
+
 				<section class="chat-panel card">
+					<div class="chat-head">
+						<button
+							type="button"
+							class="btn ghost small-btn"
+							aria-pressed={boardOpen}
+							onclick={() => (boardOpen = !boardOpen)}
+						>
+							{boardOpen ? 'Hide whiteboard' : 'Whiteboard'}
+						</button>
+					</div>
 					<div class="messages" bind:this={threadEl}>
 						{#if orderedMessages.length === 0}
 							<p class="empty muted">No messages yet.</p>
@@ -849,19 +980,27 @@
 						{/if}
 					</div>
 
-					<form class="composer" onsubmit={handleSend}>
-						<input
-							type="text"
-							bind:value={messageText}
-							placeholder="Type a message"
-							aria-label="Message"
-							autocomplete="off"
-							disabled={sending}
-						/>
-						<button type="submit" class="btn primary" disabled={sending || !messageText.trim()}>
-							{sending ? 'Sending…' : 'Send'}
-						</button>
-					</form>
+					<div class="chat-footer">
+						{#if typingLabel}
+							<p class="typing-indicator muted small">{typingLabel}</p>
+						{/if}
+
+						<form class="composer" onsubmit={handleSend}>
+							<input
+								type="text"
+								bind:value={messageText}
+								oninput={handleTypingInput}
+								onblur={() => stopLocalTyping()}
+								placeholder="Type a message"
+								aria-label="Message"
+								autocomplete="off"
+								disabled={sending}
+							/>
+							<button type="submit" class="btn primary" disabled={sending || !messageText.trim()}>
+								{sending ? 'Sending…' : 'Send'}
+							</button>
+						</form>
+					</div>
 				</section>
 			</div>
 		{/if}
@@ -891,6 +1030,10 @@
 		padding: 1.5rem;
 		max-width: 1280px;
 		margin: 0 auto;
+	}
+
+	.screen.wide {
+		max-width: 1900px;
 	}
 
 	.screen.center {
@@ -1201,6 +1344,14 @@
 		align-items: start;
 	}
 
+	.layout.with-board {
+		grid-template-columns: 270px minmax(0, 1fr) minmax(300px, 380px);
+	}
+
+	.board-slot {
+		min-width: 0;
+	}
+
 	.sidebar {
 		display: flex;
 		flex-direction: column;
@@ -1327,6 +1478,13 @@
 		overflow: hidden;
 	}
 
+	.chat-head {
+		display: flex;
+		justify-content: flex-end;
+		padding: 0.5rem 0.75rem;
+		border-bottom: 1px solid #e8ebf3;
+	}
+
 	.messages {
 		flex: 1;
 		overflow-y: auto;
@@ -1386,11 +1544,21 @@
 		overflow-wrap: anywhere;
 	}
 
+	.chat-footer {
+		border-top: 1px solid #e8ebf3;
+		background: #fff;
+	}
+
+	.typing-indicator {
+		margin: 0;
+		padding: 0.4rem 0.85rem 0;
+		font-size: 0.78rem;
+	}
+
 	.composer {
 		display: flex;
 		gap: 0.5rem;
 		padding: 0.75rem;
-		border-top: 1px solid #e8ebf3;
 		background: #fff;
 	}
 
@@ -1399,13 +1567,42 @@
 		min-width: 0;
 	}
 
+	@media (max-width: 1200px) {
+		.layout.with-board {
+			grid-template-columns: 270px minmax(0, 1fr);
+		}
+
+		.with-board .sidebar {
+			grid-row: 1 / span 2;
+		}
+
+		.with-board .board-slot,
+		.with-board .chat-panel {
+			grid-column: 2;
+		}
+	}
+
 	@media (max-width: 860px) {
 		.screen {
 			padding: 1rem;
 		}
 
-		.layout {
-			grid-template-columns: 1fr;
+		.layout,
+		.layout.with-board {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.with-board .sidebar {
+			grid-row: auto;
+		}
+
+		.with-board .board-slot,
+		.with-board .chat-panel {
+			grid-column: 1;
+		}
+
+		.board-slot {
+			order: -2;
 		}
 
 		.chat-panel {
