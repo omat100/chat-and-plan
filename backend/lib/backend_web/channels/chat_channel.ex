@@ -12,7 +12,8 @@ defmodule BackendWeb.ChatChannel do
         {:error, reason}
 
       {:ok, _user_id} ->
-        {:ok, assign(socket, :conversation_id, conversation_id)}
+        message = ChatManager.read_message(conversation_id)
+        {:ok, %{messages: messages}, assign(socket, :conversation_id, conversation_id)}
     end
   end
 
