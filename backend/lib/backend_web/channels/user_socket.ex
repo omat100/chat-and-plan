@@ -4,6 +4,7 @@ defmodule BackendWeb.UserSocket do
   alias Backend.Accounts
 
   channel("chat:*", BackendWeb.ChatChannel)
+  channel("board:*", BackendWeb.BoardChannel)
 
   @impl true
   def connect(%{"token" => token}, socket, _connect_info) do
