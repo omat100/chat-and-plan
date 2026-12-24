@@ -52,6 +52,29 @@ defmodule Backend.ChatManager do
     # end
   end
 
+  def check_memberssip(convo_id, user_id) do
+    ## this is basically check_init without the token
+    # this part is created for the socket
+    chat_exists? =
+      Repo.exists?(from(c in Conversation, where: c.conversation_id == ^convo_id))
+
+    cond do
+      not chat_exists? ->
+        {:error, "No Chat found"}
+
+      Repo.exists?(
+        from(c in Conversation,
+          join: m in assoc(c, :members),
+          where: c.conversation_id == ^convo_id and m.user_id == ^user_id
+        )
+      ) ->
+        {:ok, user_id}
+
+      true ->
+        {:error, "No such user in this convo"}
+    end
+  end
+
   def read_message(convo_id) do
     ## this as well doesnt check if the user
     # belongs in a particular convo or not

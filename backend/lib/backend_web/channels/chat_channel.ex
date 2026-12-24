@@ -28,13 +28,22 @@ defmodule BackendWeb.ChatChannel do
   @impl true
   def handle_in("new_message", %{"message" => message}, socket)
       when is_binary(message) do
-    # ChatManager.send_message(message, )
-    broadcast!(socket, "message_received", %{
-      message: message,
-      conversation_id: socket.assigns.conversation_id
-    })
+    case ChatManager.send_message(
+           message,
+           socket.assigns.conversation_id,
+           socket.assigns.user_id
+         ) do
+      {:error, _changeset} ->
+        {:reply, {:error, %{reason: "Could not save message"}}, socket}
 
-    {:noreply, socket}
+      {:ok, saved_message} ->
+        broadcast!(socket, "message_received", %{
+          message: saved_message.message,
+          conversation_id: socket.assigns.conversation_id
+        })
+
+        {:noreply, socket}
+    end
   end
 
   def handle_in("new_message", _payload, socket) do
