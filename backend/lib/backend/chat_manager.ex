@@ -52,7 +52,7 @@ defmodule Backend.ChatManager do
     # end
   end
 
-  def check_memberssip(convo_id, user_id) do
+  def check_membership(convo_id, user_id) do
     ## this is basically check_init without the token
     # this part is created for the socket
     chat_exists? =
