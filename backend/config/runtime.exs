@@ -33,6 +33,21 @@ end
 config :backend, BackendWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+# In dev, DB_URI in .env replaces the local database from config/dev.exs.
+# Tests never use it: they always run on the local test database.
+if config_env() == :dev and System.get_env("DB_URI", "") != "" do
+  config :backend, Backend.Repo,
+    url: System.fetch_env!("DB_URI"),
+    # Supabase's direct host (db.<project>.supabase.co) only has an IPv6 address
+    socket_options: [:inet6],
+    # Encrypted, but the server certificate isn't checked: Supabase signs it with
+    # its own CA. To check it, download the CA from the Supabase dashboard and use
+    # ssl: [cacertfile: "path/to/ca.crt"]
+    ssl: [verify: :verify_none],
+    # Keeps the password out of the logs when a connection fails
+    show_sensitive_data_on_connection_error: false
+end
+
 if config_env() == :prod do
   database_url =
     System.get_env("DATABASE_URL") ||
