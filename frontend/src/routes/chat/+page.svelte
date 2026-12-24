@@ -2,7 +2,7 @@
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { Socket, type Channel } from 'phoenix';
-	import { api } from '../../lib/api';
+	import { api, SOCKET_URL } from '../../lib/api';
 	import Whiteboard from '../../lib/whiteboard/Whiteboard.svelte';
 
 	type Member = { user_id: string; username: string };
@@ -305,7 +305,7 @@
 	function connectSocket(token: string) {
 		disconnectSocket();
 		socketStatus = 'connecting';
-		const nextSocket = new Socket('ws://localhost:4000/socket', { params: { token } });
+		const nextSocket = new Socket(SOCKET_URL, { params: { token } });
 		socket = nextSocket;
 
 		nextSocket.onOpen(() => {

@@ -50,7 +50,8 @@ defmodule BackendWeb.Endpoint do
   plug(Plug.Telemetry, event_prefix: [:phoenix, :endpoint])
 
   plug(CORSPlug,
-    origin: ["http://localhost:5173"],
+    # A function, so the list is read while running and not fixed at compile time
+    origin: &BackendWeb.Endpoint.allowed_origins/0,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     headers: ["Content-Type", "Authorization"]
   )
@@ -65,4 +66,6 @@ defmodule BackendWeb.Endpoint do
   plug(Plug.Head)
   plug(Plug.Session, @session_options)
   plug(BackendWeb.Router)
+
+  def allowed_origins, do: Application.fetch_env!(:backend, :allowed_origins)
 end

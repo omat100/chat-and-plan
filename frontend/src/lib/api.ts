@@ -1,5 +1,13 @@
 
-const API_URL = "http://localhost:4000/api";
+// Set VITE_API_URL to the backend's address when building for production.
+const BACKEND_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:4000"
+).replace(/\/+$/, "");
+
+const API_URL = `${BACKEND_URL}/api`;
+
+// http -> ws, https -> wss
+export const SOCKET_URL = `${BACKEND_URL.replace(/^http/, "ws")}/socket`;
 
 function getToken(): string | null {
   if (typeof localStorage === "undefined") return null;

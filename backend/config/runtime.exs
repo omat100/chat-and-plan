@@ -54,13 +54,15 @@ if config_env() == :prod do
       raise """
       environment variable DATABASE_URL is missing.
       For example: ecto://USER:PASS@HOST/DATABASE
+      On hosts without IPv6, such as Render, use Supabase's "Session pooler" address.
       """
 
   maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
   config :backend, Backend.Repo,
-    # ssl: true,
     url: database_url,
+    # Encrypted, but Supabase's certificate isn't checked (see the dev block above)
+    ssl: [verify: :verify_none],
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
     # For machines with several cores, consider starting multiple pools of `pool_size`
     # pool_count: 4,
@@ -78,12 +80,32 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  host = System.get_env("PHX_HOST") || "example.com"
+  # Render sets RENDER_EXTERNAL_HOSTNAME by itself
+  host =
+    System.get_env("PHX_HOST") || System.get_env("RENDER_EXTERNAL_HOSTNAME") || "example.com"
+
+  # Browsers send the origin without a trailing slash, so it must not have one here
+  allowed_origins =
+    System.get_env("FRONTEND_URL", "")
+    |> String.split(",")
+    |> Enum.map(&(&1 |> String.trim() |> String.trim_trailing("/")))
+    |> Enum.reject(&(&1 == ""))
+
+  if allowed_origins == [] do
+    raise """
+    environment variable FRONTEND_URL is missing.
+    Set it to the address of the frontend, for example: https://your-app.vercel.app
+    Separate several addresses with commas.
+    """
+  end
+
+  config :backend, :allowed_origins, allowed_origins
 
   config :backend, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
   config :backend, BackendWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
+    check_origin: allowed_origins,
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.

@@ -9,6 +9,8 @@ import Config
 
 config :backend,
   ecto_repos: [Backend.Repo],
+  # Frontends that may call the API. Production replaces this with FRONTEND_URL.
+  allowed_origins: ["http://localhost:5173"],
   generators: [timestamp_type: :utc_datetime]
 
 # Configure the endpoint
