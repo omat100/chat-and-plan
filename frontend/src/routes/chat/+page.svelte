@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { Socket, type Channel } from 'phoenix';
 	import { api } from '../../lib/api';
 
 	type Member = { user_id: string; username: string };
@@ -52,6 +53,19 @@
 	let refreshing = false;
 	let refreshAgain = false;
 
+	let socket: Socket | null = null;
+	let channel: Channel | null = null;
+	let joinedConvoId: string | null = null;
+	let socketStatus = $state<'connecting' | 'live' | 'offline'>('connecting');
+	let channelJoined = $state(false);
+
+	let realtimeLabel = $derived(
+		!socket || socketStatus === 'offline'
+			? 'offline — polling fallback'
+			: socketStatus === 'live' && (!convoId || channelJoined)
+				? 'connected'
+				: 'connecting…'
+	);
 	let orderedMessages = $derived([...messages].reverse());
 	let namesById = $derived(new Map(members.map((member) => [member.user_id, member.username])));
 
@@ -110,6 +124,108 @@
 		if (id) url.searchParams.set('convo_id', id);
 		else url.searchParams.delete('convo_id');
 		window.history.replaceState(null, '', url);
+	}
+
+	function resumePolling() {
+		if (convoId && pollTimer === null) startPolling();
+	}
+
+	function closeChannel() {
+		const activeChannel = channel;
+		channel = null;
+		joinedConvoId = null;
+		channelJoined = false;
+		if (activeChannel) activeChannel.leave();
+	}
+
+	function addMessage(incoming: Message) {
+		if (!incoming?.message_id) return;
+		if (!messages.some((msg) => msg.message_id === incoming.message_id)) {
+			messages = [incoming, ...messages];
+		}
+		const newest = messages.length ? messages[0].message_id : null;
+		if (newest !== lastMessageId) {
+			lastMessageId = newest;
+			void tick().then(scrollToBottom);
+		}
+	}
+
+	function joinChannel(id: string) {
+		if (!socket || !socket.isConnected()) return;
+		if (channel && joinedConvoId === id) return;
+		closeChannel();
+
+		const nextChannel = socket.channel(`chat:${id}`, {});
+		channel = nextChannel;
+		joinedConvoId = id;
+
+		nextChannel.on('message_received', (payload: Message) => {
+			if (convoId === id) addMessage(payload);
+		});
+
+		nextChannel
+			.join()
+			.receive('ok', (resp: { messages?: Message[] } | undefined) => {
+				if (channel !== nextChannel) return;
+				channelJoined = true;
+				if (convoId !== id) return;
+				const next = resp?.messages ?? [];
+				messages = next;
+				lastMessageId = next.length ? next[0].message_id : null;
+				convoError = '';
+				stopPolling();
+				void tick().then(scrollToBottom);
+			})
+			.receive('error', (resp: { reason?: unknown } | undefined) => {
+				if (channel !== nextChannel) return;
+				channel = null;
+				joinedConvoId = null;
+				channelJoined = false;
+				nextChannel.leave();
+				if (convoId === id) {
+					convoError = errorMessage(resp?.reason ?? 'Could not join chat channel.');
+					resumePolling();
+				}
+			})
+			.receive('timeout', () => {
+				if (channel !== nextChannel) return;
+				channelJoined = false;
+				if (convoId === id) resumePolling();
+			});
+	}
+
+	function connectSocket(token: string) {
+		disconnectSocket();
+		socketStatus = 'connecting';
+		const nextSocket = new Socket('ws://localhost:4000/socket', { params: { token } });
+		socket = nextSocket;
+
+		nextSocket.onOpen(() => {
+			if (socket !== nextSocket) return;
+			socketStatus = 'live';
+			if (convoId) joinChannel(convoId);
+		});
+		nextSocket.onClose(() => {
+			if (socket !== nextSocket) return;
+			socketStatus = 'offline';
+			channelJoined = false;
+			resumePolling();
+		});
+		nextSocket.onError(() => {
+			if (socket !== nextSocket) return;
+			socketStatus = 'offline';
+			channelJoined = false;
+			resumePolling();
+		});
+		nextSocket.connect();
+	}
+
+	function disconnectSocket() {
+		closeChannel();
+		const current = socket;
+		socket = null;
+		if (current) current.disconnect();
+		socketStatus = 'connecting';
 	}
 
 	async function loadChats() {
@@ -196,6 +312,7 @@
 			assertOk(chatData);
 			assertOk(info);
 
+			closeChannel();
 			stopPolling();
 			convoId = id;
 			groupName = info.group_name ?? '';
@@ -210,6 +327,7 @@
 			messages = next;
 			syncUrl(id);
 			startPolling();
+			joinChannel(id);
 
 			await tick();
 			scrollToBottom();
@@ -262,15 +380,29 @@
 		notice = '';
 
 		try {
-			const data = assertOk(
-				await api.post<{ ok?: string } & ApiError>(
-					`/chat/${encodeURIComponent(convoId)}`,
-					{ message: text }
-				)
-			);
-			if (!data.ok) throw new Error('Server did not confirm the message.');
-			messageText = '';
-			await refreshMessages();
+			const activeChannel = channel;
+			if (activeChannel && channelJoined && socket?.isConnected()) {
+				await new Promise<void>((resolve, reject) => {
+					activeChannel
+						.push('new_message', { message: text })
+						.receive('ok', () => resolve())
+						.receive('error', (resp: { reason?: unknown } | undefined) =>
+							reject(new Error(errorMessage(resp?.reason ?? 'Could not send message.')))
+						)
+						.receive('timeout', () => reject(new Error('Sending timed out.')));
+				});
+				messageText = '';
+			} else {
+				const data = assertOk(
+					await api.post<{ ok?: string } & ApiError>(
+						`/chat/${encodeURIComponent(convoId)}`,
+						{ message: text }
+					)
+				);
+				if (!data.ok) throw new Error('Server did not confirm the message.');
+				messageText = '';
+				await refreshMessages();
+			}
 		} catch (err) {
 			actionError = errorMessage(err);
 		} finally {
@@ -358,6 +490,7 @@
 
 	function leaveConversation() {
 		stopPolling();
+		closeChannel();
 		convoId = '';
 		groupName = '';
 		members = [];
@@ -376,6 +509,7 @@
 
 	function logout() {
 		stopPolling();
+		disconnectSocket();
 		localStorage.removeItem('token');
 		void goto('/auth');
 	}
@@ -392,6 +526,7 @@
 			if (!data.user_id) throw new Error('Server did not return a user ID.');
 			me = data.user_id;
 			authChecked = true;
+			connectSocket(token);
 			void loadChats();
 
 			const params = new URLSearchParams(window.location.search);
@@ -407,7 +542,10 @@
 		}
 	});
 
-	onDestroy(() => stopPolling());
+	onDestroy(() => {
+		stopPolling();
+		disconnectSocket();
+	});
 </script>
 
 <svelte:head>
@@ -436,7 +574,9 @@
 		<header class="topbar">
 			<div>
 				<h1>Chat</h1>
-				<p class="muted small">Your user ID: <code>{me}</code></p>
+				<p class="muted small">
+					Your user ID: <code>{me}</code> · Realtime {realtimeLabel}
+				</p>
 			</div>
 			<div class="topbar-actions">
 				<a class="btn ghost" href="/">Home</a>
