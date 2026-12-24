@@ -23,4 +23,4 @@ export type TextElement = ElementBase & {
 };
 
 export type BoardElement = PenElement | ShapeElement | TextElement;
-export type Tool = BoardElement['type'] | 'eraser';
+export type Tool = BoardElement['type'] | 'select' | 'eraser';

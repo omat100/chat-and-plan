@@ -37,6 +37,25 @@ defmodule BackendWeb.BoardChannel do
     end
   end
 
+  def handle_in("update_element", %{"id" => id, "data" => data}, socket) do
+    case BoardManager.update_element(id, data, socket.assigns.conversation_id) do
+      {:ok, updated} ->
+        # user_id is who moved it, element.user_id is who drew it
+        broadcast_from!(socket, "element_updated", %{
+          user_id: socket.assigns.user_id,
+          element: serialize_element(updated)
+        })
+
+        {:reply, {:ok, %{}}, socket}
+
+      {:error, reason} when is_binary(reason) ->
+        {:reply, {:error, %{reason: reason}}, socket}
+
+      {:error, _changeset} ->
+        {:reply, {:error, %{reason: "Invalid drawing"}}, socket}
+    end
+  end
+
   def handle_in("delete_element", %{"id" => id}, socket) do
     case BoardManager.delete_element(id, socket.assigns.conversation_id) do
       {:ok, id} ->

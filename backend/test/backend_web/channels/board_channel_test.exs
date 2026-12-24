@@ -156,6 +156,51 @@ defmodule BackendWeb.BoardChannelTest do
     assert_reply(ref, :error, %{reason: "Invalid element id"})
   end
 
+  test "any member can move an element without changing its owner or order", ctx do
+    {:ok, _, asha} = join_board(ctx.asha, ctx.convo_id)
+    {:ok, _, ravi} = join_board(ctx.ravi, ctx.convo_id)
+    id = add!(asha, element())
+    other_id = add!(asha, element())
+    moved = %{"points" => [[11, 12], [13, 14]]}
+
+    ref = push(ravi, "update_element", %{"id" => id, "data" => moved})
+    assert_reply(ref, :ok)
+
+    asha_id = ctx.asha.user_id
+    ravi_id = ctx.ravi.user_id
+
+    assert_broadcast("element_updated", %{
+      user_id: ^ravi_id,
+      element: %{id: ^id, data: ^moved, user_id: ^asha_id}
+    })
+
+    assert [%{element_id: ^id, data: ^moved, user_id: ^asha_id}, %{element_id: ^other_id}] =
+             BoardManager.list_elements(ctx.convo_id)
+  end
+
+  test "rejects invalid moves", ctx do
+    other = Repo.insert!(%Conversation{group_name: "Other", members: [ctx.asha]})
+    {:ok, _, other_socket} = join_board(ctx.asha, other.conversation_id)
+    {:ok, _, socket} = join_board(ctx.asha, ctx.convo_id)
+    other_id = add!(other_socket, element())
+    id = add!(socket, element())
+    data = %{"points" => [[9, 9]]}
+
+    for bad <- [nil, "x", %{}, %{"points" => []}, %{"x1" => 1, "y1" => 1, "x2" => 2, "y2" => 2}] do
+      ref = push(socket, "update_element", %{"id" => id, "data" => bad})
+      assert_reply(ref, :error, %{reason: "Invalid drawing"})
+    end
+
+    for missing <- [other_id, Ecto.UUID.generate(), "nope", nil] do
+      ref = push(socket, "update_element", %{"id" => missing, "data" => data})
+      assert_reply(ref, :error, %{reason: "Drawing not found"})
+    end
+
+    original = element()["data"]
+    assert [%{data: ^original}] = BoardManager.list_elements(ctx.convo_id)
+    assert [%{data: ^original}] = BoardManager.list_elements(other.conversation_id)
+  end
+
   test "delete and clear never touch another conversation", ctx do
     other = Repo.insert!(%Conversation{group_name: "Other", members: [ctx.asha]})
     {:ok, _, other_socket} = join_board(ctx.asha, other.conversation_id)

@@ -1,4 +1,11 @@
-import type { BoardElement } from './types';
+import {
+	BOARD_HEIGHT,
+	BOARD_WIDTH,
+	type BoardElement,
+	type Point,
+	type ShapeData,
+	type ShapeType
+} from './types';
 
 const FONT_FAMILY = 'ui-sans-serif, system-ui, sans-serif';
 const LINE_HEIGHT = 1.25;
@@ -115,13 +122,112 @@ export function hitTest(
 				distanceToSegment(x, y, x1, y2, x1, y1) <= reach
 			);
 		}
+		case 'text':
+			return contains(bounds(ctx, el), [x, y]);
+	}
+}
+
+/** Outline of the element's shape, ignoring line thickness. `ctx` is only used to measure text. */
+export function bounds(ctx: CanvasRenderingContext2D, el: BoardElement): ShapeData {
+	switch (el.type) {
+		case 'pen': {
+			const box = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+			for (const [x, y] of el.data.points) {
+				box.x1 = Math.min(box.x1, x);
+				box.y1 = Math.min(box.y1, y);
+				box.x2 = Math.max(box.x2, x);
+				box.y2 = Math.max(box.y2, y);
+			}
+			return box;
+		}
 		case 'text': {
 			ctx.save();
 			ctx.font = `${fontSize(el.size)}px ${FONT_FAMILY}`;
 			const width = ctx.measureText(el.data.text).width;
 			ctx.restore();
 			const half = (fontSize(el.size) * LINE_HEIGHT) / 2;
-			return x >= el.data.x && x <= el.data.x + width && Math.abs(y - el.data.y) <= half;
+			const { x, y } = el.data;
+			return { x1: x, y1: y - half, x2: x + width, y2: y + half };
+		}
+		default: {
+			const { x1, y1, x2, y2 } = el.data;
+			return {
+				x1: Math.min(x1, x2),
+				y1: Math.min(y1, y2),
+				x2: Math.max(x1, x2),
+				y2: Math.max(y1, y2)
+			};
 		}
 	}
+}
+
+export function contains(box: ShapeData, [x, y]: Point): boolean {
+	return x >= box.x1 && x <= box.x2 && y >= box.y1 && y <= box.y2;
+}
+
+export function drawSelection(ctx: CanvasRenderingContext2D, el: BoardElement) {
+	const box = bounds(ctx, el);
+	const pad = (el.type === 'text' ? 0 : el.size / 2) + 8;
+	ctx.save();
+	ctx.strokeStyle = '#4f5fe7';
+	ctx.lineWidth = 2;
+	ctx.setLineDash([8, 6]);
+	ctx.strokeRect(
+		box.x1 - pad,
+		box.y1 - pad,
+		box.x2 - box.x1 + pad * 2,
+		box.y2 - box.y1 + pad * 2
+	);
+	ctx.restore();
+}
+
+/** Moves a copy of the element, stopping at the edges of the board. */
+export function translate(
+	ctx: CanvasRenderingContext2D,
+	el: BoardElement,
+	dx: number,
+	dy: number
+): BoardElement {
+	const box = bounds(ctx, el);
+	// The zeros keep an element that already hangs over an edge from jumping.
+	const left = Math.min(0, Math.ceil(-box.x1));
+	const right = Math.max(0, Math.floor(BOARD_WIDTH - box.x2));
+	const up = Math.min(0, Math.ceil(-box.y1));
+	const down = Math.max(0, Math.floor(BOARD_HEIGHT - box.y2));
+	dx = Math.max(left, Math.min(right, dx));
+	dy = Math.max(up, Math.min(down, dy));
+
+	switch (el.type) {
+		case 'pen':
+			return {
+				...el,
+				data: { points: el.data.points.map(([x, y]): Point => [x + dx, y + dy]) }
+			};
+		case 'text':
+			return { ...el, data: { ...el.data, x: el.data.x + dx, y: el.data.y + dy } };
+		default: {
+			const { x1, y1, x2, y2 } = el.data;
+			return { ...el, data: { x1: x1 + dx, y1: y1 + dy, x2: x2 + dx, y2: y2 + dy } };
+		}
+	}
+}
+
+/** Shift while drawing: a square, or a line at a multiple of 45 degrees. */
+export function constrain(type: ShapeType, { x1, y1, x2, y2 }: ShapeData): ShapeData {
+	const width = Math.abs(x2 - x1);
+	const height = Math.abs(y2 - y1);
+	let ux = x2 < x1 ? -1 : 1;
+	let uy = y2 < y1 ? -1 : 1;
+	let length = Math.max(width, height);
+
+	if (type !== 'rect') {
+		const eighths = Math.round(Math.atan2(height, width) / (Math.PI / 4));
+		if (eighths === 0) uy = 0;
+		else if (eighths === 2) ux = 0;
+		else length = Math.round((width + height) / 2);
+	}
+
+	if (ux) length = Math.min(length, ux > 0 ? BOARD_WIDTH - x1 : x1);
+	if (uy) length = Math.min(length, uy > 0 ? BOARD_HEIGHT - y1 : y1);
+	return { x1, y1, x2: x1 + ux * length, y2: y1 + uy * length };
 }

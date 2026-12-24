@@ -28,6 +28,20 @@ defmodule Backend.BoardManager do
     |> Ecto.Changeset.apply_action(:preview)
   end
 
+  # Only the data (position) can change, so owner, type and order stay the same
+  def update_element(element_id, data, convo_id) do
+    with {:ok, id} <- Ecto.UUID.cast(element_id),
+         %BoardElement{} = element <-
+           Repo.get_by(BoardElement, element_id: id, convo_id: convo_id) do
+      element
+      |> BoardElement.changeset(%{"data" => data})
+      # someone may delete it between the read and the update
+      |> Repo.update(stale_error_field: :element_id)
+    else
+      _ -> {:error, "Drawing not found"}
+    end
+  end
+
   # Any member can erase any element, but only on their own board.
   # Deleting one that is already gone is fine: two people may erase it at once.
   def delete_element(element_id, convo_id) do
